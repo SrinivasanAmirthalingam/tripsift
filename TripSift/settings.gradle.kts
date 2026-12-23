@@ -16,4 +16,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "TripSift"
+
 include(":app")
