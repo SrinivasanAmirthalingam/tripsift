@@ -5,59 +5,84 @@ import android.os.Bundle
 import android.content.Intent
 import android.provider.Settings
 import android.content.Context
-import android.graphics.Typeface
-import android.widget.*
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.switchmaterial.SwitchMaterial
+import com.google.android.material.textfield.TextInputEditText
 
 class MainActivity : Activity() {
-    private lateinit var minTrip: EditText
-    private lateinit var maxTrip: EditText
-    private lateinit var minPickup: EditText
-    private lateinit var minRate: EditText
+    private lateinit var minTrip: TextInputEditText
+    private lateinit var maxTrip: TextInputEditText
+    private lateinit var minPickup: TextInputEditText
+    private lateinit var minRate: TextInputEditText
     private lateinit var status: TextView
-    private lateinit var page: LinearLayout
+    private lateinit var readerToggle: SwitchMaterial
     private val prefs by lazy { getSharedPreferences("tripsift", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(28, 32, 28, 24)
-            setBackgroundColor(0xFFF6F7FB.toInt())
+        setContentView(R.layout.activity_main)
+        minTrip = findViewById(R.id.min_trip)
+        maxTrip = findViewById(R.id.max_trip)
+        minPickup = findViewById(R.id.min_pickup)
+        minRate = findViewById(R.id.min_rate)
+        status = findViewById(R.id.reader_status)
+        readerToggle = findViewById(R.id.reader_toggle)
+
+        findViewById<MaterialButton>(R.id.save_rules).setOnClickListener { saveRules() }
+        readerToggle.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                status.text = "Booking reader is being enabled. Turn on TripSift in Accessibility Settings."
+            } else {
+                status.text = "Booking reader is off. Turn off TripSift in Accessibility Settings."
+            }
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        page.addView(TextView(this).apply {
-            text = "TripSift"; textSize = 30f; setTypeface(null, Typeface.BOLD)
-            setTextColor(0xFF172554.toInt())
-        })
-        page.addView(label("Smart ride filters — runs on this phone"))
-        minTrip = field("Minimum trip distance (km)", "3")
-        maxTrip = field("Maximum trip distance (km)", "20")
-        minPickup = field("Minimum pickup distance (km)", "1")
-        minRate = field("Minimum rate (₹ per km)", "12")
-        page.addView(Button(this).apply { text = "Save rules"; setOnClickListener { saveRules() } })
-        page.addView(Button(this).apply {
-            text = "Enable booking reader"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        })
-        status = label("Reader status: open Accessibility Settings and enable TripSift.")
-        page.addView(status)
-        page.addView(label("TripSift reads visible booking text to evaluate your filters. This starter version does not automatically accept or reject rides. Results depend on what the ride app exposes to Android accessibility."))
-        setContentView(ScrollView(this).apply { addView(page) })
         loadRules()
     }
 
-    private fun label(value: String) = TextView(this).apply {
-        text = value; textSize = 15f; setTextColor(0xFF334155.toInt())
-        setPadding(0, 12, 0, 12)
+    override fun onResume() {
+        super.onResume()
+        updateReaderState()
     }
 
-    private fun field(caption: String, default: String): EditText {
-        page.addView(label(caption))
-        return EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true); setText(default); setPadding(14, 8, 14, 8)
-            setBackgroundColor(0xFFFFFFFF.toInt())
-            page.addView(this)
+    private fun updateReaderState() {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val isEnabled = enabledServices.split(':').any {
+            it.endsWith("com.tripsift.app/.BookingReaderService", ignoreCase = true) ||
+                it.endsWith("com.tripsift.app/com.tripsift.app.BookingReaderService", ignoreCase = true)
         }
+        readerToggle.setOnCheckedChangeListener(null)
+        readerToggle.isChecked = isEnabled
+        readerToggle.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                status.text = "Booking reader is being enabled. Turn on TripSift in Accessibility Settings."
+            } else {
+                status.text = "Booking reader is off. Turn off TripSift in Accessibility Settings."
+            }
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        status.text = if (isEnabled) {
+            "Booking reader is ON"
+        } else {
+            "Booking reader is OFF"
+        }
+        status.setBackgroundColor(
+            ContextCompat.getColor(
+                this,
+                if (isEnabled) R.color.success_background else R.color.off_background
+            )
+        )
+        status.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (isEnabled) R.color.success else R.color.off
+            )
+        )
     }
 
     private fun saveRules() {
